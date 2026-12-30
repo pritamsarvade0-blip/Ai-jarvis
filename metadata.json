@@ -1,0 +1,6 @@
+{
+  "name": "JARVIS AI",
+  "description": "Your Phone. Your Commands. Your JARVIS. An advanced bilingual personal AI voice assistant founded by Pritam Sarvade.",
+  "requestFramePermissions": ["microphone", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
