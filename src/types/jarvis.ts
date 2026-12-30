@@ -1,8 +1,42 @@
-export type AssistantTab = 'assistant' | 'controls' | 'messages' | 'studio' | 'security';
+export type AssistantTab = 'home' | 'chrome' | 'assistant' | 'controls' | 'messages' | 'studio' | 'security';
 
 export type AssistantPhase = 'idle' | 'wake_listening' | 'listening' | 'thinking' | 'speaking' | 'stopped';
 
-export type LanguageMode = 'en' | 'hi' | 'auto';
+export type LanguageMode =
+  | 'auto'
+  | 'en'
+  | 'hi'
+  | 'mr'
+  | 'gu'
+  | 'ta'
+  | 'te'
+  | 'bn'
+  | 'es'
+  | 'fr'
+  | 'ar'
+  | 'ja';
+
+export interface LanguageOption {
+  code: LanguageMode;
+  label: string;
+  nativeLabel: string;
+  speechLang: string;
+}
+
+export const LANGUAGE_OPTIONS: LanguageOption[] = [
+  { code: 'auto', label: 'Auto (All)', nativeLabel: 'Auto', speechLang: 'en-IN' },
+  { code: 'en', label: 'English', nativeLabel: 'English', speechLang: 'en-IN' },
+  { code: 'hi', label: 'Hindi', nativeLabel: 'हिंदी', speechLang: 'hi-IN' },
+  { code: 'mr', label: 'Marathi', nativeLabel: 'मराठी', speechLang: 'mr-IN' },
+  { code: 'gu', label: 'Gujarati', nativeLabel: 'ગુજરાતી', speechLang: 'gu-IN' },
+  { code: 'ta', label: 'Tamil', nativeLabel: 'தமிழ்', speechLang: 'ta-IN' },
+  { code: 'te', label: 'Telugu', nativeLabel: 'తెలుగు', speechLang: 'te-IN' },
+  { code: 'bn', label: 'Bengali', nativeLabel: 'বাংলা', speechLang: 'bn-IN' },
+  { code: 'es', label: 'Spanish', nativeLabel: 'Español', speechLang: 'es-ES' },
+  { code: 'fr', label: 'French', nativeLabel: 'Français', speechLang: 'fr-FR' },
+  { code: 'ar', label: 'Arabic', nativeLabel: 'العربية', speechLang: 'ar-SA' },
+  { code: 'ja', label: 'Japanese', nativeLabel: '日本語', speechLang: 'ja-JP' },
+];
 
 export type ActionType =
   | 'none'
@@ -48,7 +82,7 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   text: string;
   timestamp: number;
-  language?: 'en' | 'hi';
+  language?: string;
   actionSummary?: string;
 }
 
@@ -127,7 +161,7 @@ export interface RealNetworkState {
 
 export interface JarvisApiResponse {
   reply: string;
-  language: 'en' | 'hi';
+  language: string;
   action: JarvisAction;
 }
 

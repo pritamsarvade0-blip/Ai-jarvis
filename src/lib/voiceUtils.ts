@@ -67,7 +67,7 @@ export function cancelSpeech() {
 
 export function speakText(
   text: string,
-  lang: 'en' | 'hi',
+  lang: string,
   volumePercent: number,
   callbacks?: { onStart?: () => void; onEnd?: () => void }
 ) {
@@ -78,20 +78,38 @@ export function speakText(
 
   cancelSpeech();
 
+  const bcpMap: Record<string, string> = {
+    en: 'en-IN',
+    hi: 'hi-IN',
+    mr: 'mr-IN',
+    gu: 'gu-IN',
+    ta: 'ta-IN',
+    te: 'te-IN',
+    bn: 'bn-IN',
+    es: 'es-ES',
+    fr: 'fr-FR',
+    ar: 'ar-SA',
+    ja: 'ja-JP',
+  };
+
+  const targetLang = bcpMap[lang] || (lang.includes('-') ? lang : 'en-IN');
+  const shortCode = targetLang.split('-')[0].toLowerCase();
+
   const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = lang === 'hi' ? 'hi-IN' : 'en-IN';
+  utterance.lang = targetLang;
   utterance.volume = Math.max(0, Math.min(1, volumePercent / 100));
-  utterance.rate = lang === 'hi' ? 0.98 : 1.03;
-  utterance.pitch = 0.95;
+  utterance.rate = shortCode === 'en' ? 1.05 : 1.0;
+  utterance.pitch = 0.96;
 
   const voices = window.speechSynthesis.getVoices();
   if (voices.length > 0) {
     const preferred =
-      lang === 'hi'
-        ? voices.find((v) => v.lang.toLowerCase().startsWith('hi'))
-        : voices.find((v) => v.lang === 'en-IN') ||
-          voices.find((v) => v.lang === 'en-GB' && /male|daniel|ryan|george/i.test(v.name)) ||
-          voices.find((v) => v.lang.startsWith('en'));
+      voices.find((v) => v.lang.toLowerCase() === targetLang.toLowerCase()) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith(shortCode)) ||
+      (shortCode === 'en'
+        ? voices.find((v) => v.lang === 'en-GB' && /male|daniel|ryan|george/i.test(v.name)) ||
+          voices.find((v) => v.lang.startsWith('en'))
+        : undefined);
     if (preferred) {
       utterance.voice = preferred;
     }

@@ -2,7 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Send, Sliders, Volume2, VolumeX } from 'lucide-react';
 import { ArcCore } from './ArcCore';
 import { VoiceWaveform } from './VoiceWaveform';
-import { AssistantPhase, ChatMessage, OrbConfig, PendingReply, RealBatteryState, RealNetworkState } from '../types/jarvis';
+import { getUiStrings } from '../lib/i18n';
+import {
+  AssistantPhase,
+  ChatMessage,
+  LANGUAGE_OPTIONS,
+  LanguageMode,
+  OrbConfig,
+  PendingReply,
+  RealBatteryState,
+  RealNetworkState,
+} from '../types/jarvis';
 
 interface AssistantViewProps {
   phase: AssistantPhase;
@@ -17,6 +27,8 @@ interface AssistantViewProps {
   battery: RealBatteryState;
   network: RealNetworkState;
   error: string | null;
+  languageMode: LanguageMode;
+  onChangeLanguage: (lang: LanguageMode) => void;
   onActivateCore: () => void;
   onToggleAutoSpeak: () => void;
   onOpenCustomizer: () => void;
@@ -49,6 +61,8 @@ export function AssistantView({
   battery,
   network,
   error,
+  languageMode,
+  onChangeLanguage,
   onActivateCore,
   onToggleAutoSpeak,
   onOpenCustomizer,
@@ -58,6 +72,7 @@ export function AssistantView({
 }: AssistantViewProps) {
   const [input, setInput] = useState('');
   const feedEndRef = useRef<HTMLDivElement | null>(null);
+  const t = getUiStrings(languageMode);
 
   useEffect(() => {
     feedEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -82,7 +97,7 @@ export function AssistantView({
       <section className="lg:col-span-5 flex flex-col items-center justify-between rounded-2xl border border-sky-400/15 bg-[#070d18]/90 p-6 sm:p-8">
         <div className="w-full text-center">
           <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-white [text-wrap:balance]">
-            Your Phone. Your Commands. Your JARVIS.
+            {t.tagline}
           </h1>
           <p className="mt-2 text-xs text-slate-400">{statusLine}</p>
         </div>
@@ -109,7 +124,7 @@ export function AssistantView({
             style={{ backgroundColor: phase === 'stopped' ? '#ef4444' : orbConfig.primaryColor }}
           >
             {micAllowed ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
-            {phase === 'listening' ? 'Stop Listening' : phase === 'speaking' ? 'Stop Voice' : 'Speak Command'}
+            {phase === 'listening' ? t.stopListening : phase === 'speaking' ? t.stopVoice : t.speakCommand}
           </button>
 
           <button
@@ -120,7 +135,7 @@ export function AssistantView({
             className="flex min-h-[48px] items-center gap-1.5 rounded-xl border border-white/15 bg-[#0a1220] px-3.5 text-xs font-medium text-slate-100 hover:border-white/35 transition-colors whitespace-nowrap"
           >
             <Sliders className="h-4 w-4" style={{ color: orbConfig.primaryColor }} />
-            <span>Orb</span>
+            <span>{t.orb}</span>
           </button>
 
           <button
@@ -146,9 +161,23 @@ export function AssistantView({
 
       {/* Conversation & Quick Commands Panel */}
       <section className="lg:col-span-7 flex flex-col rounded-2xl border border-sky-400/15 bg-[#070d18]/90 min-h-[440px] lg:min-h-[540px]">
-        <div className="flex items-center justify-between border-b border-sky-400/12 px-5 py-3.5">
-          <h2 className="font-display text-base font-semibold text-white">Conversation</h2>
-          <span className="text-xs text-slate-400">English and Hindi</span>
+        <div className="flex items-center justify-between gap-3 border-b border-sky-400/12 px-5 py-3">
+          <h2 className="font-display text-base font-semibold text-white">{t.conversation}</h2>
+          <label className="flex items-center gap-2 text-xs text-slate-400">
+            <span className="sr-only">Select language</span>
+            <select
+              value={languageMode}
+              onChange={(e) => onChangeLanguage(e.target.value as LanguageMode)}
+              aria-label="App and reply language"
+              className="min-h-[36px] rounded-lg border border-sky-400/20 bg-[#0a1220] px-2.5 text-xs font-medium text-sky-100 focus:border-sky-400 focus:outline-none cursor-pointer"
+            >
+              {LANGUAGE_OPTIONS.map((opt) => (
+                <option key={opt.code} value={opt.code} className="bg-[#070d18] text-white">
+                  {opt.nativeLabel === opt.label ? opt.label : `${opt.nativeLabel} (${opt.label})`}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
 
         {/* Messages stream */}
@@ -234,7 +263,7 @@ export function AssistantView({
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Type a command in English or Hindi…"
+            placeholder={t.typePlaceholder}
             className="min-h-[48px] flex-1 rounded-xl border border-sky-400/20 bg-[#0a1220] px-4 text-sm text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
           />
           <button

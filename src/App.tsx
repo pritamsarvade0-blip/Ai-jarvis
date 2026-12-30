@@ -2,26 +2,34 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bell,
   Box,
+  ChevronLeft,
+  Circle,
   Cpu,
   ExternalLink,
   Flashlight,
+  Globe,
+  Home,
   MessageSquare,
   OctagonX,
   Power,
   Shield,
   SlidersHorizontal,
+  Square,
   X,
 } from 'lucide-react';
 import { ArcCore } from './components/ArcCore';
 import { AssistantView } from './components/AssistantView';
 import { CameraModal } from './components/CameraModal';
 import { ControlsView } from './components/ControlsView';
+import { HomeScreenView } from './components/HomeScreenView';
+import { InAppChromeView } from './components/InAppChromeView';
 import { MessagesView } from './components/MessagesView';
 import { OrbCustomizer } from './components/OrbCustomizer';
 import { SecurityView } from './components/SecurityView';
 import { Studio3DView } from './components/Studio3DView';
 import { useDeviceStatus } from './hooks/useDeviceStatus';
 import { buildMessagingDeepLink, launchAppTarget } from './lib/appLaunchers';
+import { matchFastCommand } from './lib/fastCommands';
 import {
   playActivationChime,
   playAlarmChime,
@@ -40,6 +48,7 @@ import {
   speakText,
   stripWakePhrase,
 } from './lib/voiceUtils';
+import { getUiStrings } from './lib/i18n';
 import {
   AlarmItem,
   AssistantPhase,
@@ -50,6 +59,7 @@ import {
   IncomingNotification,
   JarvisAction,
   JarvisApiResponse,
+  LANGUAGE_OPTIONS,
   MemoryItem,
   OrbConfig,
   PendingReply,
@@ -145,6 +155,10 @@ interface PendingLinkToast {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<AssistantTab>('assistant');
+  const [navHistory, setNavHistory] = useState<AssistantTab[]>(['home']);
+  const [recentTabs, setRecentTabs] = useState<AssistantTab[]>(['assistant', 'home']);
+  const [recentsOpen, setRecentsOpen] = useState(false);
+  const [chromeQuery, setChromeQuery] = useState<string | null>(null);
   const [phase, setPhase] = useState<AssistantPhase>('idle');
   const [transcriptPreview, setTranscriptPreview] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -269,14 +283,15 @@ export default function App() {
     stopMicTracks();
   }, [stopMicTracks]);
 
-  const speak = useCallback((text: string, lang: 'en' | 'hi' = 'en') => {
+  const speak = useCallback((text: string, lang: string = 'en') => {
     if (!privacyRef.current.autoSpeak || phaseRef.current === 'stopped') {
       if (phaseRef.current !== 'stopped') {
         setPhase(privacyRef.current.wakeWordEnabled && privacyRef.current.micAllowed ? 'wake_listening' : 'idle');
       }
       return;
     }
-    speakText(text, lang, deviceRef.current.volume, {
+    const targetLang = lang && lang !== 'auto' ? lang : (privacyRef.current.languageMode !== 'auto' ? privacyRef.current.languageMode : 'en');
+    speakText(text, targetLang, deviceRef.current.volume, {
       onStart: () => {
         if (phaseRef.current !== 'stopped') setPhase('speaking');
       },
@@ -289,7 +304,7 @@ export default function App() {
   }, []);
 
   const appendMessage = useCallback(
-    (role: 'user' | 'assistant', text: string, language?: 'en' | 'hi', actionSummary?: string) => {
+    (role: 'user' | 'assistant', text: string, language?: string, actionSummary?: string) => {
       setMessages((prev) => [
         ...prev,
         {
@@ -415,8 +430,15 @@ export default function App() {
   }, [speak]);
 
   const handleLaunchApp = useCallback((appId: string, url: string, label: string) => {
-    if (appId === 'camera') {
+    const id = appId.toLowerCase();
+    if (id === 'camera') {
       setCameraOpen(true);
+      return;
+    }
+    if (id === 'chrome' || id === 'google') {
+      setNavHistory((prev) => [...prev.slice(-15), activeTab]);
+      setActiveTab('chrome');
+      setRecentTabs((prev) => ['chrome' as AssistantTab, ...prev.filter((t) => t !== 'chrome')].slice(0, 6));
       return;
     }
     setLinkToast({
@@ -424,7 +446,7 @@ export default function App() {
       url,
       description: `Ready to launch ${label}. Tap below to open.`,
     });
-  }, []);
+  }, [activeTab]);
 
   const handleConfirmSendReply = useCallback(() => {
     if (!pendingReply) return;
@@ -463,6 +485,12 @@ export default function App() {
           return 'Assistant activated';
         case 'open_app': {
           if (!action.app) return undefined;
+          const lower = action.app.toLowerCase();
+          if (lower === 'chrome' || lower === 'google') {
+            setActiveTab('chrome');
+            setRecentTabs((prev) => ['chrome' as AssistantTab, ...prev.filter((t) => t !== 'chrome')].slice(0, 6));
+            return 'Opened Preview Chrome';
+          }
           const result = launchAppTarget(action.app, () => setCameraOpen(true));
           if (result.launched && result.url) {
             setLinkToast({
@@ -475,19 +503,19 @@ export default function App() {
         }
         case 'search_google': {
           if (!action.query) return undefined;
-          const url = `https://www.google.com/search?q=${encodeURIComponent(action.query)}`;
-          setLinkToast({
-            label: 'Open Google Search',
-            url,
-            description: `Search: "${action.query}"`,
-          });
-          return `Search prepared · "${action.query}"`;
+          setChromeQuery(action.query);
+          setActiveTab('chrome');
+          setRecentTabs((prev) => ['chrome' as AssistantTab, ...prev.filter((t) => t !== 'chrome')].slice(0, 6));
+          return `Searching in Preview Chrome · "${action.query}"`;
         }
         case 'go_home':
-          setActiveTab('assistant');
+          setActiveTab('home');
+          setRecentTabs((prev) => ['home' as AssistantTab, ...prev.filter((t) => t !== 'home')].slice(0, 6));
+          setRecentsOpen(false);
+          setOrbOpen(false);
           setCameraOpen(false);
           setDevice((d) => ({ ...d, screenSleep: false }));
-          return 'Navigated to Home';
+          return 'Opened Home Screen';
         case 'set_brightness':
           if (typeof action.value === 'number') {
             const clamped = Math.max(25, Math.min(100, Math.round(action.value)));
@@ -597,6 +625,7 @@ export default function App() {
       }
     },
     [
+      activeTab,
       awaitingReplyFor,
       handleAddAlarm,
       handleCancelReply,
@@ -622,6 +651,22 @@ export default function App() {
         setAwaitingReplyFor(notifications[0]);
       }
 
+      // Instant local fast-path (<5ms, no network round-trip)
+      const instant = matchFastCommand(
+        text,
+        deviceRef.current,
+        battery,
+        network,
+        Boolean(pendingReply),
+        privacyRef.current.languageMode
+      );
+      if (instant) {
+        const actionSummary = executeAction(instant.action);
+        appendMessage('assistant', instant.reply, instant.language, actionSummary);
+        speak(instant.reply, instant.language);
+        return;
+      }
+
       setPhase('thinking');
       try {
         const res = await fetch('/api/jarvis/command', {
@@ -630,7 +675,7 @@ export default function App() {
           body: JSON.stringify({
             message: text,
             language: privacyRef.current.languageMode,
-            history: messages.slice(-8).map((m) => ({ role: m.role, text: m.text })),
+            history: messages.slice(-5).map((m) => ({ role: m.role, text: m.text })),
             memories: memories.map((m) => ({ key: m.key, value: m.value })),
             deviceState: {
               battery: battery.level,
@@ -725,7 +770,7 @@ export default function App() {
     }
 
     const rec = new Ctor();
-    rec.lang = privacyRef.current.languageMode === 'hi' ? 'hi-IN' : 'en-IN';
+    rec.lang = LANGUAGE_OPTIONS.find((l) => l.code === privacyRef.current.languageMode)?.speechLang || 'en-IN';
     rec.continuous = false;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
@@ -786,7 +831,7 @@ export default function App() {
 
     let active = true;
     const rec = new Ctor();
-    rec.lang = privacy.languageMode === 'hi' ? 'hi-IN' : 'en-IN';
+    rec.lang = LANGUAGE_OPTIONS.find((l) => l.code === privacy.languageMode)?.speechLang || 'en-IN';
     rec.continuous = true;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
@@ -955,13 +1000,78 @@ export default function App() {
     setPrivacy((p) => ({ ...p, browserAlertsEnabled: permission === 'granted' }));
   };
 
+  const navigateTo = useCallback(
+    (next: AssistantTab) => {
+      setRecentsOpen(false);
+      setOrbOpen(false);
+      setCameraOpen(false);
+      if (next !== activeTab) {
+        setNavHistory((prev) => [...prev.slice(-15), activeTab]);
+        setActiveTab(next);
+      }
+      setRecentTabs((prev) => [next, ...prev.filter((t) => t !== next)].slice(0, 6));
+    },
+    [activeTab]
+  );
+
+  const handleBackButton = useCallback(() => {
+    if (screenTorch) {
+      void setFlashlight(false);
+      return;
+    }
+    if (device.screenSleep) {
+      setDevice((d) => ({ ...d, screenSleep: false }));
+      return;
+    }
+    if (cameraOpen) {
+      setCameraOpen(false);
+      return;
+    }
+    if (orbOpen) {
+      setOrbOpen(false);
+      return;
+    }
+    if (recentsOpen) {
+      setRecentsOpen(false);
+      return;
+    }
+    if (navHistory.length > 0) {
+      const prevTab = navHistory[navHistory.length - 1];
+      setNavHistory((prev) => prev.slice(0, -1));
+      setActiveTab(prevTab);
+    } else if (activeTab !== 'home') {
+      setActiveTab('home');
+    }
+  }, [activeTab, cameraOpen, device.screenSleep, navHistory, orbOpen, recentsOpen, screenTorch, setFlashlight]);
+
+  const handleHomeButton = useCallback(() => {
+    setScreenTorch(false);
+    setDevice((d) => ({ ...d, screenSleep: false }));
+    setCameraOpen(false);
+    setOrbOpen(false);
+    setRecentsOpen(false);
+    navigateTo('home');
+  }, [navigateTo]);
+
+  const ui = getUiStrings(privacy.languageMode);
+
   const navItems: { id: AssistantTab; label: string; icon: typeof Cpu }[] = [
-    { id: 'assistant', label: 'Assistant', icon: Cpu },
-    { id: 'controls', label: 'Controls', icon: SlidersHorizontal },
-    { id: 'messages', label: 'Messages', icon: MessageSquare },
-    { id: 'studio', label: 'Studio', icon: Box },
-    { id: 'security', label: 'Security', icon: Shield },
+    { id: 'home', label: ui.home, icon: Home },
+    { id: 'assistant', label: ui.assistant, icon: Cpu },
+    { id: 'controls', label: ui.controls, icon: SlidersHorizontal },
+    { id: 'messages', label: ui.messages, icon: MessageSquare },
+    { id: 'studio', label: ui.studio, icon: Box },
   ];
+
+  const tabMeta: Record<AssistantTab, { label: string; subtitle: string; icon: typeof Cpu }> = {
+    home: { label: 'Home Screen', subtitle: 'Chrome & all apps', icon: Home },
+    chrome: { label: 'Preview Chrome', subtitle: 'In-app web browser', icon: Globe },
+    assistant: { label: 'JARVIS AI', subtitle: 'Voice core & chat', icon: Cpu },
+    controls: { label: 'Controls', subtitle: 'Battery, camera & alarms', icon: SlidersHorizontal },
+    messages: { label: 'Messages', subtitle: 'Smart replies', icon: MessageSquare },
+    studio: { label: '3D Studio', subtitle: 'Prompt & 3D model', icon: Box },
+    security: { label: 'Security', subtitle: 'Privacy & about', icon: Shield },
+  };
 
   return (
     <div
@@ -970,10 +1080,10 @@ export default function App() {
     >
       {/* Clean 3-zone Top Bar Contract */}
       <header className="sticky top-0 z-30 h-14 border-b border-sky-400/12 bg-[#03060c]/85 backdrop-blur-md">
-        <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-8 px-4 sm:px-6">
+        <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-6 px-4 sm:px-6">
           <button
             type="button"
-            onClick={() => setActiveTab('assistant')}
+            onClick={() => navigateTo('assistant')}
             className="font-display text-lg font-bold tracking-wider text-sky-100 whitespace-nowrap shrink-0 cursor-pointer"
           >
             JARVIS AI
@@ -984,7 +1094,7 @@ export default function App() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => navigateTo(item.id)}
                 className={`relative py-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   activeTab === item.id
                     ? 'text-sky-300'
@@ -1009,13 +1119,39 @@ export default function App() {
             }`}
           >
             {phase === 'stopped' ? <Power className="h-3.5 w-3.5" /> : <OctagonX className="h-3.5 w-3.5" />}
-            <span>{phase === 'stopped' ? 'Resume' : 'Emergency Stop'}</span>
+            <span>{phase === 'stopped' ? ui.resume : ui.emergencyStop}</span>
           </button>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 sm:px-6 pt-6 pb-24 md:pb-10">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 sm:px-6 pt-6 pb-24">
+        {activeTab === 'home' && (
+          <HomeScreenView
+            phase={phase}
+            orbConfig={orbConfig}
+            battery={battery}
+            network={network}
+            onNavigate={navigateTo}
+            onActivateVoice={() => {
+              window.setTimeout(() => void handleActivateCore(), 80);
+            }}
+            onOpenCamera={() => setCameraOpen(true)}
+            onOpenChrome={(q) => {
+              if (q) setChromeQuery(q);
+              navigateTo('chrome');
+            }}
+          />
+        )}
+
+        {activeTab === 'chrome' && (
+          <InAppChromeView
+            initialQuery={chromeQuery}
+            onConsumeInitialQuery={() => setChromeQuery(null)}
+            onGoHome={() => navigateTo('home')}
+          />
+        )}
+
         {activeTab === 'assistant' && (
           <AssistantView
             phase={phase}
@@ -1030,6 +1166,8 @@ export default function App() {
             battery={battery}
             network={network}
             error={error}
+            languageMode={privacy.languageMode}
+            onChangeLanguage={(lang) => setPrivacy((p) => ({ ...p, languageMode: lang }))}
             onActivateCore={handleActivateCore}
             onToggleAutoSpeak={() => setPrivacy((p) => ({ ...p, autoSpeak: !p.autoSpeak }))}
             onOpenCustomizer={() => setOrbOpen(true)}
@@ -1125,30 +1263,148 @@ export default function App() {
         )}
       </main>
 
-      {/* Mobile Fixed Bottom Navigation (compact thumb-zone bar) */}
+      {/* Android-style Navigation Bar (Back · Home · Recents) visible on both mobile and desktop preview */}
       <nav
-        aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-sky-400/15 bg-[#03060c]/92 backdrop-blur-md pb-safe"
+        aria-label="System navigation"
+        className="fixed bottom-0 left-0 right-0 z-40 border-t border-sky-400/18 bg-[#03060c]/95 backdrop-blur-md pb-safe"
       >
-        <div className="grid grid-cols-5 h-16 items-center">
-          {navItems.map(({ id, label, icon: Icon }) => {
-            const active = activeTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setActiveTab(id)}
-                className={`flex min-h-[44px] flex-col items-center justify-center gap-1 transition-colors ${
-                  active ? 'text-sky-300' : 'text-slate-400'
-                }`}
-              >
-                <Icon className="h-5 w-5" />
-                <span className="text-[11px] font-medium whitespace-nowrap">{label}</span>
-              </button>
-            );
-          })}
+        <div className="mx-auto grid max-w-md grid-cols-5 h-14 items-center px-2">
+          <button
+            type="button"
+            onClick={handleBackButton}
+            aria-label="Back"
+            className="flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-slate-300 hover:text-sky-300 active:scale-95 transition-all cursor-pointer"
+          >
+            <ChevronLeft className="h-5 w-5" />
+            <span className="text-[10px] font-medium">{ui.back}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigateTo('assistant')}
+            aria-label="Open Assistant"
+            className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 active:scale-95 transition-all cursor-pointer ${
+              activeTab === 'assistant' ? 'text-sky-300' : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <Cpu className="h-4.5 w-4.5" />
+            <span className="text-[10px] font-medium">JARVIS</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleHomeButton}
+            aria-label="Home screen with Chrome and apps"
+            className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 active:scale-95 transition-all cursor-pointer ${
+              activeTab === 'home' ? 'text-sky-300' : 'text-white hover:text-sky-300'
+            }`}
+          >
+            <span
+              className="flex h-7 w-7 items-center justify-center rounded-full border-2"
+              style={{ borderColor: activeTab === 'home' ? orbConfig.primaryColor : 'currentColor' }}
+            >
+              <Circle
+                className="h-2.5 w-2.5 fill-current"
+                style={{ color: activeTab === 'home' ? orbConfig.primaryColor : 'currentColor' }}
+              />
+            </span>
+            <span className="text-[10px] font-medium">{ui.home}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigateTo('controls')}
+            aria-label="Open Controls"
+            className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 active:scale-95 transition-all cursor-pointer ${
+              activeTab === 'controls' ? 'text-sky-300' : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <SlidersHorizontal className="h-4.5 w-4.5" />
+            <span className="text-[10px] font-medium">{ui.controls}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setRecentsOpen((v) => !v)}
+            aria-label="Recent apps"
+            className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 active:scale-95 transition-all cursor-pointer ${
+              recentsOpen ? 'text-sky-300' : 'text-slate-300 hover:text-sky-300'
+            }`}
+          >
+            <Square className="h-4.5 w-4.5" />
+            <span className="text-[10px] font-medium">{ui.recents}</span>
+          </button>
         </div>
       </nav>
+
+      {/* Recent Apps Switcher Modal */}
+      {recentsOpen && (
+        <div
+          className="fixed inset-0 z-45 flex items-end sm:items-center justify-center bg-black/75 p-4 pb-20 backdrop-blur-xs"
+          onClick={() => setRecentsOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-sky-400/25 bg-[#070d18] p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-base font-semibold text-white">Recent Screens</h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setRecentTabs([activeTab]);
+                  setRecentsOpen(false);
+                }}
+                className="text-xs font-medium text-sky-300 hover:text-white transition-colors"
+              >
+                Clear Others
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              {recentTabs.map((tabId) => {
+                const info = tabMeta[tabId];
+                const Icon = info.icon;
+                return (
+                  <button
+                    key={tabId}
+                    type="button"
+                    onClick={() => navigateTo(tabId)}
+                    className={`flex min-h-[76px] flex-col items-start justify-between rounded-xl border p-3.5 text-left transition-colors ${
+                      activeTab === tabId
+                        ? 'border-sky-400 bg-sky-500/12'
+                        : 'border-white/10 bg-[#0a1220] hover:border-sky-400/35'
+                    }`}
+                  >
+                    <Icon className="h-5 w-5 text-sky-300" />
+                    <div>
+                      <p className="text-sm font-semibold text-white">{info.label}</p>
+                      <p className="text-[11px] text-slate-400">{info.subtitle}</p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => navigateTo('studio')}
+                className="flex-1 min-h-[42px] rounded-xl border border-sky-400/20 text-xs font-medium text-sky-100 hover:bg-sky-500/10"
+              >
+                3D Studio
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateTo('security')}
+                className="flex-1 min-h-[42px] rounded-xl border border-sky-400/20 text-xs font-medium text-sky-100 hover:bg-sky-500/10"
+              >
+                Security & About
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Action Ready toast for external app intents / WhatsApp / SMS links */}
       {linkToast && (
@@ -1229,14 +1485,14 @@ export default function App() {
       <CameraModal open={cameraOpen} onClose={() => setCameraOpen(false)} />
 
       {/* Compact floating 3D orb on other tabs */}
-      {activeTab !== 'assistant' && orbConfig.floatingMiniOrb && (
-        <div className="fixed right-4 bottom-20 md:bottom-6 z-30">
+      {activeTab !== 'assistant' && activeTab !== 'home' && orbConfig.floatingMiniOrb && (
+        <div className="fixed right-4 bottom-20 z-30">
           <ArcCore
             phase={phase}
             config={orbConfig}
             floatingMode
             onActivate={() => {
-              setActiveTab('assistant');
+              navigateTo('assistant');
               handleActivateCore();
             }}
           />

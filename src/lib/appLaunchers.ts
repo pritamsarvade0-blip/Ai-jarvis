@@ -8,6 +8,13 @@ export interface AppShortcut {
 
 export const APP_SHORTCUTS: AppShortcut[] = [
   {
+    id: 'chrome',
+    label: 'Chrome',
+    androidPackage: 'com.android.chrome',
+    url: 'https://www.google.com/chrome/',
+    description: 'Browser',
+  },
+  {
     id: 'whatsapp',
     label: 'WhatsApp',
     androidPackage: 'com.whatsapp',

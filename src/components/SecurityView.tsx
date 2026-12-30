@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Bell, Mic, Plus, ShieldCheck, Smartphone, Trash2, Volume2 } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton';
-import { LanguageMode, MemoryItem, PrivacySettings } from '../types/jarvis';
+import { LANGUAGE_OPTIONS, MemoryItem, PrivacySettings } from '../types/jarvis';
 
 interface SecurityViewProps {
   privacy: PrivacySettings;
@@ -102,7 +102,7 @@ export function SecurityView({
                 key: 'autoSpeak' as const,
                 icon: Volume2,
                 title: 'Automatic Voice Response',
-                desc: 'Speak replies aloud using Hindi or English voice synthesis.',
+                desc: 'Speak replies aloud using voice synthesis matching your selected language.',
                 value: privacy.autoSpeak,
               },
             ].map(({ key, icon: Icon, title, desc, value }) => (
@@ -131,24 +131,21 @@ export function SecurityView({
           </div>
 
           <div className="space-y-2.5 pt-2">
-            <label className="block text-sm font-medium text-white">Preferred Language</label>
-            <div className="grid grid-cols-3 gap-2">
-              {([
-                { id: 'auto', label: 'Auto' },
-                { id: 'en', label: 'English' },
-                { id: 'hi', label: 'Hindi' },
-              ] as { id: LanguageMode; label: string }[]).map((opt) => (
+            <label className="block text-sm font-medium text-white">App & Reply Language (All Languages)</label>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+              {LANGUAGE_OPTIONS.map((opt) => (
                 <button
-                  key={opt.id}
+                  key={opt.code}
                   type="button"
-                  onClick={() => onUpdatePrivacy({ languageMode: opt.id })}
-                  className={`min-h-[44px] rounded-xl border text-sm font-medium transition-colors ${
-                    privacy.languageMode === opt.id
+                  onClick={() => onUpdatePrivacy({ languageMode: opt.code })}
+                  className={`flex min-h-[48px] flex-col items-center justify-center rounded-xl border px-2 py-1.5 text-center transition-colors ${
+                    privacy.languageMode === opt.code
                       ? 'border-sky-400 bg-sky-500/15 text-sky-100'
                       : 'border-sky-400/15 bg-[#0a1220] text-slate-400 hover:text-white'
                   }`}
                 >
-                  {opt.label}
+                  <span className="text-sm font-medium leading-tight">{opt.nativeLabel}</span>
+                  <span className="text-[10px] opacity-75">{opt.label}</span>
                 </button>
               ))}
             </div>
@@ -265,7 +262,7 @@ export function SecurityView({
               "Your Phone. Your Commands. Your JARVIS."
             </p>
             <p className="mt-4 text-sm leading-relaxed text-slate-400">
-              A personal bilingual voice assistant inspired by Iron Man's JARVIS — designed to understand natural English and Hindi commands, draft smart message replies with user confirmation, and respect device privacy at every step.
+              A personal multilingual voice assistant inspired by Iron Man's JARVIS — designed to understand and reply in English, Hindi, Marathi, Gujarati, Tamil, Telugu, Bengali, Spanish, French, Arabic, Japanese, and more with user-confirmed smart replies.
             </p>
           </div>
 

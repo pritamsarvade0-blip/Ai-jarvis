@@ -2,7 +2,7 @@
   "id": "/",
   "name": "JARVIS AI — Personal Assistant",
   "short_name": "JARVIS AI",
-  "description": "Your Phone. Your Commands. Your JARVIS. Bilingual AI voice assistant founded by Pritam Sarvade.",
+  "description": "Your Phone. Your Commands. Your JARVIS. Multilingual AI voice assistant founded by Pritam Sarvade.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -62,6 +62,81 @@ const STYLE_HINTS = [
   'minimalist obsidian glass sculpture',
 ];
 
+const INSTANT_PRESETS: PromptBlueprint[] = [
+  {
+    id: 'preset-reactor',
+    title: 'Arc Reactor Mk',
+    prompt: 'Precision spherical arc reactor core wrapped in rotating titanium rings, electric blue core glow, dark obsidian chamber, sharp specular highlights, clean 3D studio render.',
+    negativePrompt: 'blurry, low contrast, text watermark',
+    modelType: 'reactor',
+    primaryColor: '#38bdf8',
+    secondaryColor: '#0284c7',
+    coreColor: '#e0f2fe',
+    lighting: 'neon',
+    createdAt: 1,
+  },
+  {
+    id: 'preset-mech',
+    title: 'Cyber Mech Head',
+    prompt: 'Futuristic armored mech helmet wireframe with glowing golden visor optics, angular brushed alloy plates, rim lighting on pitch black backdrop, cinematic 3D render.',
+    negativePrompt: 'cartoon, blurry edges, watermark',
+    modelType: 'mech',
+    primaryColor: '#f59e0b',
+    secondaryColor: '#b45309',
+    coreColor: '#fef3c7',
+    lighting: 'dramatic',
+    createdAt: 2,
+  },
+  {
+    id: 'preset-crystal',
+    title: 'Emerald Crystal',
+    prompt: 'Faceted levitating emerald energy crystal with internal caustic light veins, floating geometric vertices, soft volumetric glow, 3D product render on matte black.',
+    negativePrompt: 'noise, dull lighting, text',
+    modelType: 'crystal',
+    primaryColor: '#34d399',
+    secondaryColor: '#059669',
+    coreColor: '#d1fae5',
+    lighting: 'cosmic',
+    createdAt: 3,
+  },
+  {
+    id: 'preset-station',
+    title: 'Orbital Station',
+    prompt: 'Minimalist deep-space rotating ring habitat connected by illuminated radial spokes to a bright central hub, crisp blue wireframe geometry, orbital 3D studio view.',
+    negativePrompt: 'clutter, lens flare, low detail',
+    modelType: 'station',
+    primaryColor: '#818cf8',
+    secondaryColor: '#4338ca',
+    coreColor: '#e0e7ff',
+    lighting: 'studio',
+    createdAt: 4,
+  },
+  {
+    id: 'preset-helix',
+    title: 'Bio DNA Helix',
+    prompt: 'Luminous double-helix molecular strand formed of glowing cyan and magenta energy nodes, clean scientific holographic wireframe, dark studio depth of field.',
+    negativePrompt: 'blurry, overcrowded, text',
+    modelType: 'helix',
+    primaryColor: '#a78bfa',
+    secondaryColor: '#6d28d9',
+    coreColor: '#ede9fe',
+    lighting: 'neon',
+    createdAt: 5,
+  },
+  {
+    id: 'preset-pyramid',
+    title: 'Quantum Pyramid',
+    prompt: 'Floating obsidian quantum pyramid enclosing a glowing crimson tetrahedron core, razor-sharp wireframe edges, dramatic cyber rim light, centered 3D render.',
+    negativePrompt: 'washed out, watermark, blurry',
+    modelType: 'pyramid',
+    primaryColor: '#f87171',
+    secondaryColor: '#b91c1c',
+    coreColor: '#fee2e2',
+    lighting: 'dramatic',
+    createdAt: 6,
+  },
+];
+
 function hexToRgb(hex: string): { r: number; g: number; b: number } {
   const clean = hex.replace('#', '');
   if (clean.length !== 6) return { r: 56, g: 189, b: 248 };
@@ -616,6 +691,36 @@ export function Studio3DView({ orbConfig, onApplyToOrb }: Studio3DViewProps) {
                 {error}
               </p>
             )}
+
+            {/* Instant 0ms Presets */}
+            <div className="space-y-2 pt-1">
+              <p className="text-xs text-slate-300">Instant 3D Presets</p>
+              <div className="grid grid-cols-3 gap-2">
+                {INSTANT_PRESETS.map((preset) => {
+                  const active = blueprint.id === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        setBlueprint({ ...preset, createdAt: Date.now() });
+                        setError(null);
+                      }}
+                      className={`flex min-h-[38px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors whitespace-nowrap truncate ${
+                        active ? 'bg-white/10 text-white' : 'border-white/10 bg-[#0a1220] text-slate-300 hover:border-white/25'
+                      }`}
+                      style={active ? { borderColor: preset.primaryColor } : undefined}
+                    >
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: preset.primaryColor }}
+                      />
+                      <span className="truncate">{preset.title}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
             {/* 3D Geometry picker */}
             <div className="space-y-2 pt-1">

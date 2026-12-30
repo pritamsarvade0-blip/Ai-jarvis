@@ -14,15 +14,22 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
 
+let sharedAiClient: GoogleGenAI | null = null;
+let sharedAiKey: string | null = null;
+
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new Error('GEMINI_API_KEY is not configured in server environment.');
   }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-  });
+  if (!sharedAiClient || sharedAiKey !== apiKey) {
+    sharedAiClient = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+    sharedAiKey = apiKey;
+  }
+  return sharedAiClient;
 }
 
 function getFriendlyError(err: unknown): { status: number; message: string } {
@@ -44,12 +51,11 @@ const COMMAND_SCHEMA = {
   properties: {
     reply: {
       type: 'string',
-      description: 'Natural, concise spoken response as JARVIS (1-3 short sentences max, crisp and respectful, in English or Hindi matching the user).',
+      description: 'Natural, very concise spoken response as JARVIS (1-2 short sentences max for fast TTS) in the user language or preferred language.',
     },
     language: {
       type: 'string',
-      enum: ['en', 'hi'],
-      description: 'Detected response language code.',
+      description: 'ISO/BCP-47 response language code (e.g. en, hi, mr, gu, ta, te, bn, es, fr, ar, ja, or any language used).',
     },
     action: {
       type: 'object',
@@ -148,7 +154,7 @@ const SMART_REPLY_SCHEMA = {
     suggestions: {
       type: 'array',
       items: { type: 'string' },
-      description: 'Three concise, natural reply options matching the language (English or Hindi) of the message.',
+      description: 'Three concise, natural reply options matching the language of the message (or preferred language).',
     },
   },
   required: ['summary', 'suggestions'],
@@ -188,13 +194,13 @@ app.post('/api/jarvis/command', async (req, res) => {
       : 'No unread notifications.';
 
     const recentHistory = Array.isArray(history)
-      ? history.slice(-8).map((h: { role: string; text: string }) => `${h.role === 'user' ? 'User' : 'JARVIS'}: ${h.text}`).join('\n')
+      ? history.slice(-5).map((h: { role: string; text: string }) => `${h.role === 'user' ? 'User' : 'JARVIS'}: ${h.text}`).join('\n')
       : '';
 
     const systemInstruction = `You are JARVIS AI, an advanced, calm, respectful personal voice assistant created and founded by Pritam Sarvade (Co-Founder: Pritam Sarvade). Tagline: "Your Phone. Your Commands. Your JARVIS."
-Respond naturally in 1 to 3 short spoken-friendly sentences. Never use markdown symbols, bullet points, or emojis in your reply text because it is read aloud via Text-to-Speech.
-Address the user as "Sir" in English (or "सर" in Hindi) unless saved preferences request another name.
-Support English, Hindi (Devanagari or Hinglish), and seamlessly respond in the language the user spoke. Preferred language hint: ${language}.
+Respond naturally in 1 to 2 very short spoken-friendly sentences for maximum speed. Never use markdown symbols, bullet points, or emojis in your reply text because it is read aloud via Text-to-Speech.
+Address the user respectfully (e.g. "Sir" in English, "सर" in Hindi/Marathi, or natural equivalent in the chosen language) unless saved preferences request another name.
+MULTILINGUAL RULE: You support ALL world languages (English, Hindi, Hinglish, Marathi, Gujarati, Tamil, Telugu, Bengali, Spanish, French, Arabic, Japanese, and any other language). Always reply in the preferred language hint if it is not "auto" (currently: "${language}"). If the hint is "auto", automatically detect and reply in the exact language the user spoke or typed. Set the JSON "language" field to the matching ISO language code (e.g. en, hi, mr, gu, ta, te, bn, es, fr, ar, ja).
 
 Current device state:
 - Battery: ${deviceState.battery ?? 'unknown'}%${deviceState.charging ? ' (charging)' : ''}
@@ -234,7 +240,7 @@ CRITICAL SECURITY RULES:
       model: 'gemini-helium',
       input: promptInput,
       system_instruction: systemInstruction,
-      generation_config: { thinking_level: 'low' },
+      generation_config: { thinking_level: 'minimal' },
       response_format: {
         type: 'text',
         mime_type: 'application/json',
@@ -270,8 +276,8 @@ app.post('/api/jarvis/reply', async (req, res) => {
       model: 'gemini-helium',
       input: `Incoming ${sourceApp || 'message'} from ${sender || 'contact'}:\n"${text}"\n\nLanguage preference: ${preferredLanguage}`,
       system_instruction:
-        'You are JARVIS AI smart message assistant. Understand the incoming message (English, Hindi, or Hinglish) and produce a brief one-line summary plus exactly 3 natural, ready-to-send reply suggestions matching the message tone and language. Do not include emojis or quotation marks around suggestions.',
-      generation_config: { thinking_level: 'low' },
+        'You are JARVIS AI smart message assistant. Understand the incoming message in ANY world language (English, Hindi, Hinglish, Marathi, Gujarati, Tamil, Telugu, Bengali, Spanish, French, Arabic, Japanese, etc.) and produce a brief one-line summary plus exactly 3 natural, ready-to-send reply suggestions matching the message tone and language (or preferredLanguage if not "auto"). Do not include emojis or quotation marks around suggestions.',
+      generation_config: { thinking_level: 'minimal' },
       response_format: {
         type: 'text',
         mime_type: 'application/json',
@@ -348,7 +354,7 @@ app.post('/api/jarvis/prompt', async (req, res) => {
       input: userPrompt,
       system_instruction:
         'You are JARVIS AI 3D Prompt Architect. Generate crisp, production-grade 3D model prompts suitable for real-time WebGL/Blender/Octane renders. Use valid 6-digit hex colors. Never include emojis or markdown.',
-      generation_config: { thinking_level: 'low' },
+      generation_config: { thinking_level: 'minimal' },
       response_format: {
         type: 'text',
         mime_type: 'application/json',
@@ -364,6 +370,63 @@ app.post('/api/jarvis/prompt', async (req, res) => {
     }
 
     res.json(JSON.parse(rawText));
+  } catch (err) {
+    const { status, message } = getFriendlyError(err);
+    res.status(status).json({ error: message });
+  }
+});
+
+app.post('/api/jarvis/browse', async (req, res) => {
+  try {
+    const { query, mode = 'search' } = req.body ?? {};
+    const cleanQuery = typeof query === 'string' ? query.trim() : '';
+    if (!cleanQuery) {
+      res.status(400).json({ error: 'Search query or URL is required.' });
+      return;
+    }
+
+    const ai = getGeminiClient();
+    const isUrlMode = mode === 'url' && /^https?:\/\//i.test(cleanQuery);
+
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      input: isUrlMode
+        ? `Summarize the key information, sections, and useful details from this webpage in clear, concise paragraphs: ${cleanQuery}`
+        : `Provide a clear, accurate, concise web search overview (3-5 short paragraphs or key points) for: ${cleanQuery}`,
+      system_instruction:
+        'You are the in-app browser reader inside JARVIS AI Preview Chrome. Present factual, scannable plain text with no raw HTML or markdown asterisks.',
+      generation_config: { thinking_level: 'minimal' },
+      tools: isUrlMode ? [{ type: 'url_context' }] : [{ type: 'google_search' }],
+      store: false,
+    });
+
+    const sources: Array<{ url: string; title?: string }> = [];
+    const seen = new Set<string>();
+    for (const step of interaction.steps ?? []) {
+      if (step.type === 'model_output') {
+        for (const block of step.content ?? []) {
+          if (block.type === 'text') {
+            for (const ann of block.annotations ?? []) {
+              if (
+                ann.type === 'url_citation' &&
+                ann.url &&
+                /^https?:\/\//i.test(ann.url) &&
+                !seen.has(ann.url)
+              ) {
+                seen.add(ann.url);
+                sources.push({ url: ann.url, title: ann.title });
+              }
+            }
+          }
+        }
+      }
+    }
+
+    res.json({
+      query: cleanQuery,
+      summary: interaction.output_text?.trim() || 'No content returned for this query.',
+      sources: sources.slice(0, 8),
+    });
   } catch (err) {
     const { status, message } = getFriendlyError(err);
     res.status(status).json({ error: message });
